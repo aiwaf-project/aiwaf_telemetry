@@ -152,7 +152,7 @@ One-time setup:
 
 1. **GitHub:** in the repository's settings, create the environments `pypi`, `npm-publish` and `maven-publish`.
 2. **PyPI:** add a pending trusted publisher for the project `aiwaf-telemetry`:
-   - owner `aayushgauba`;
+   - owner `aiwaf-project`;
    - repository `aiwaf_telemetry`;
    - workflow `python-publish.yml`;
    - environment `pypi`.

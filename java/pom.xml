@@ -10,7 +10,7 @@
 
   <name>AIWAF Telemetry</name>
   <description>Opt-in, anonymous crash and coverage telemetry for AIWAF.</description>
-  <url>https://github.com/aayushgauba/aiwaf_telemetry</url>
+  <url>https://github.com/aiwaf-project/aiwaf_telemetry</url>
 
   <licenses>
     <license>
@@ -30,15 +30,15 @@
   </developers>
 
   <scm>
-    <connection>scm:git:https://github.com/aayushgauba/aiwaf_telemetry.git</connection>
-    <developerConnection>scm:git:ssh://git@github.com/aayushgauba/aiwaf_telemetry.git</developerConnection>
-    <url>https://github.com/aayushgauba/aiwaf_telemetry</url>
+    <connection>scm:git:https://github.com/aiwaf-project/aiwaf_telemetry.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/aiwaf-project/aiwaf_telemetry.git</developerConnection>
+    <url>https://github.com/aiwaf-project/aiwaf_telemetry</url>
     <tag>HEAD</tag>
   </scm>
 
   <issueManagement>
     <system>GitHub</system>
-    <url>https://github.com/aayushgauba/aiwaf_telemetry/issues</url>
+    <url>https://github.com/aiwaf-project/aiwaf_telemetry/issues</url>
   </issueManagement>
 
   <properties>
