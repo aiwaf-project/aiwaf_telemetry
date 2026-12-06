@@ -218,6 +218,8 @@ test('the real transport posts JSON to a local endpoint', async () => {
     assert.match(received[0].agent, /^aiwaf-telemetry\/0\.1\.0 \(node\)$/);
     assert.equal(received[0].body.events[0].code, 'manifest_failed');
   } finally {
+    // Node 18 otherwise waits out the 5-second keep-alive before closing.
+    server.closeAllConnections?.();
     await new Promise(resolve => server.close(resolve));
   }
 });

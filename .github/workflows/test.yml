@@ -17,6 +17,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.10", "3.12", "3.14"]
     steps:
@@ -31,6 +32,7 @@ jobs:
   node:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node: [18, 22, 26]
     steps:
@@ -44,6 +46,7 @@ jobs:
   java:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         java: [17, 21]
     steps:
