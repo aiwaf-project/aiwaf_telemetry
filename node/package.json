@@ -18,7 +18,7 @@
     "node": ">=18.17"
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "license": "Apache-2.0",
   "homepage": "https://bouvane.com",
