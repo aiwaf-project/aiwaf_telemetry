@@ -1,0 +1,18 @@
+[
+  {"name": "off by default", "env": {}, "config": null, "expected": {"mode": "off", "reason": "default"}},
+  {"name": "on once enabled in the config file", "env": {}, "config": {"enabled": true}, "expected": {"mode": "on", "reason": "config"}},
+  {"name": "enabled false stays off", "env": {}, "config": {"enabled": false}, "expected": {"mode": "off", "reason": "default"}},
+  {"name": "only a JSON true enables", "env": {}, "config": {"enabled": "yes"}, "expected": {"mode": "off", "reason": "default"}},
+  {"name": "DO_NOT_TRACK wins over everything", "env": {"DO_NOT_TRACK": "1", "AIWAF_TELEMETRY": "on"}, "config": {"enabled": true}, "expected": {"mode": "off", "reason": "do_not_track"}},
+  {"name": "DO_NOT_TRACK=0 is ignored", "env": {"DO_NOT_TRACK": "0"}, "config": {"enabled": true}, "expected": {"mode": "on", "reason": "config"}},
+  {"name": "AIWAF_TELEMETRY=off wins over the config file", "env": {"AIWAF_TELEMETRY": "off"}, "config": {"enabled": true}, "expected": {"mode": "off", "reason": "env_off"}},
+  {"name": "AIWAF_TELEMETRY is case-insensitive", "env": {"AIWAF_TELEMETRY": "OFF"}, "config": {"enabled": true}, "expected": {"mode": "off", "reason": "env_off"}},
+  {"name": "AIWAF_TELEMETRY=1 turns it on", "env": {"AIWAF_TELEMETRY": "1"}, "config": null, "expected": {"mode": "on", "reason": "env_on"}},
+  {"name": "AIWAF_TELEMETRY=log prints instead of sending", "env": {"AIWAF_TELEMETRY": "log"}, "config": null, "expected": {"mode": "log", "reason": "env_log"}},
+  {"name": "an unrecognised AIWAF_TELEMETRY value is off", "env": {"AIWAF_TELEMETRY": "maybe"}, "config": {"enabled": true}, "expected": {"mode": "off", "reason": "env_invalid"}},
+  {"name": "an empty AIWAF_TELEMETRY is as if unset", "env": {"AIWAF_TELEMETRY": ""}, "config": {"enabled": true}, "expected": {"mode": "on", "reason": "config"}},
+  {"name": "CI turns it off even when enabled in the config", "env": {"CI": "true"}, "config": {"enabled": true}, "expected": {"mode": "off", "reason": "ci"}},
+  {"name": "CI=false is not CI", "env": {"CI": "false"}, "config": {"enabled": true}, "expected": {"mode": "on", "reason": "config"}},
+  {"name": "Jenkins is detected by its URL", "env": {"JENKINS_URL": "http://jenkins.internal/"}, "config": {"enabled": true}, "expected": {"mode": "off", "reason": "ci"}},
+  {"name": "an explicit AIWAF_TELEMETRY=on still sends from CI", "env": {"GITHUB_ACTIONS": "true", "AIWAF_TELEMETRY": "on"}, "config": null, "expected": {"mode": "on", "reason": "env_on"}}
+]

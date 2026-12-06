@@ -1,0 +1,14 @@
+[
+  {"name": "unset uses the default", "value": null, "expected": "https://bouvane.com/api/telemetry/v1/events"},
+  {"name": "empty uses the default", "value": "", "expected": "https://bouvane.com/api/telemetry/v1/events"},
+  {"name": "any https URL", "value": "https://telemetry.example.com/v1/events", "expected": "https://telemetry.example.com/v1/events"},
+  {"name": "http to localhost for testing", "value": "http://localhost:8080/events", "expected": "http://localhost:8080/events"},
+  {"name": "http to 127.0.0.1", "value": "http://127.0.0.1:9000/e", "expected": "http://127.0.0.1:9000/e"},
+  {"name": "http to ::1", "value": "http://[::1]:9000/e", "expected": "http://[::1]:9000/e"},
+  {"name": "plain http elsewhere is refused", "value": "http://example.com/events", "expected": null},
+  {"name": "a look-alike localhost is refused", "value": "http://localhost.example.com/events", "expected": null},
+  {"name": "other schemes are refused", "value": "ftp://example.com/events", "expected": null},
+  {"name": "credentials in the URL are refused", "value": "https://user:secret@example.com/events", "expected": null},
+  {"name": "a URL with no host is refused", "value": "https://", "expected": null},
+  {"name": "not a URL", "value": "telemetry.example.com", "expected": null}
+]

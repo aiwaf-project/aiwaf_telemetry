@@ -1,0 +1,29 @@
+{
+  "name": "aiwaf-telemetry",
+  "version": "0.1.0",
+  "description": "Opt-in, anonymous crash and coverage telemetry for AIWAF",
+  "main": "index.js",
+  "bin": {
+    "aiwaf-telemetry": "bin/aiwaf-telemetry.js"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "bin",
+    "data",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://bouvane.com",
+  "keywords": [
+    "aiwaf",
+    "telemetry"
+  ]
+}
