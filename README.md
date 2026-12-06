@@ -6,7 +6,7 @@ There are three clients with the same rules and the same event format:
 
 | Runtime | Package | Directory |
 | --- | --- | --- |
-| Python 3.9+ | `aiwaf-telemetry` on PyPI | [`python/`](python) |
+| Python 3.10+ (as AIWAF) | `aiwaf-telemetry` on PyPI | [`python/`](python) |
 | Node.js 18.17+ | `aiwaf-telemetry` on npm | [`node/`](node) |
 | Java 17+ | `io.github.aiwaf-project:aiwaf-telemetry` | [`java/`](java) |
 

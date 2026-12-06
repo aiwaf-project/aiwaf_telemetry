@@ -7,7 +7,7 @@ name = "aiwaf-telemetry"
 version = "0.1.0"
 description = "Opt-in, anonymous crash and coverage telemetry for AIWAF"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = []
