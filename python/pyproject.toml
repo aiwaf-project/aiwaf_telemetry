@@ -20,7 +20,10 @@ classifiers = [
 aiwaf-telemetry = "aiwaf_telemetry.cli:main"
 
 [project.urls]
-Homepage = "https://bouvane.com"
+Homepage = "https://github.com/aayushgauba/aiwaf_telemetry"
+Source = "https://github.com/aayushgauba/aiwaf_telemetry"
+Issues = "https://github.com/aayushgauba/aiwaf_telemetry/issues"
+Privacy = "https://bouvane.com/privacy/telemetry/"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,0 +1,91 @@
+name: Publish JavaScript package to npm
+
+on:
+  push:
+    tags:
+      - "js-v*"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    defaults:
+      run:
+        working-directory: node
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Use Node.js 26 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Use current npm CLI
+        run: npm install --global npm@latest
+
+      - name: Check shared rules and the tag
+        run: |
+          python3 ../scripts/sync_shared.py --check
+          node -e '
+          const { name, version } = require("./package.json");
+          const ref = process.env.GITHUB_REF_NAME;
+          if (process.env.GITHUB_REF_TYPE === "tag" && ref !== `js-v${version}`) {
+            throw new Error(`tag ${ref} is not js-v${version}`);
+          }
+          console.log(`Publishing ${name} ${version}`);
+          '
+
+      # The package has no dependencies, so there is nothing to install or audit.
+      - name: Test
+        run: npm test
+
+      - name: Pack and verify npm tarball
+        id: pack
+        run: |
+          set -o pipefail
+          npm pack --pack-destination "$RUNNER_TEMP" --json | node -e '
+          const fs = require("fs");
+          const path = require("path");
+          const result = JSON.parse(fs.readFileSync(0, "utf8"));
+          const pack = Array.isArray(result) ? result[0] : result["aiwaf-telemetry"];
+          if (!pack || !Array.isArray(pack.files)) {
+            throw new Error(`npm pack returned no file list: ${JSON.stringify(result)}`);
+          }
+          const files = new Set(pack.files.map(file => file.path));
+          const required = ["LICENSE", "NOTICE", "README.md", "package.json", "index.js", "bin/aiwaf-telemetry.js",
+            "lib/client.js", "lib/consent.js", "lib/sanitize.js", "data/rules.json"];
+          const missing = required.filter(file => !files.has(file));
+          const unexpected = [...files].filter(file => file.startsWith("test/"));
+          if (pack.name !== "aiwaf-telemetry" || missing.length || unexpected.length) {
+            throw new Error(`Invalid npm package ${pack.name}: missing ${missing.join(", ")}; unexpected ${unexpected.join(", ")}`);
+          }
+          const tarball = path.join(process.env.RUNNER_TEMP, pack.filename);
+          if (!fs.existsSync(tarball)) throw new Error(`Missing packed tarball ${tarball}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tarball=${tarball}\n`);
+          console.log(`${pack.name}@${pack.version}: ${pack.files.length} files packed at ${tarball}`);
+          '
+
+      - name: Smoke-test the tarball in a clean project
+        run: |
+          mkdir "$RUNNER_TEMP/clean" && cd "$RUNNER_TEMP/clean"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "${{ steps.pack.outputs.tarball }}"
+          export AIWAF_TELEMETRY_CONFIG="$RUNNER_TEMP/telemetry.json"
+          npx --no-install aiwaf-telemetry status
+          npx --no-install aiwaf-telemetry example > example.json
+          node -e '
+          const t = require("aiwaf-telemetry");
+          const events = require("./example.json").events;
+          if (events.map(e => e.type).join() !== "crash,coverage,rule_counts") throw new Error("unexpected example events");
+          console.log(t.version);
+          '
+
+      - name: Stage package for npm approval
+        run: npm stage publish "${{ steps.pack.outputs.tarball }}" --access public

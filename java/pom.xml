@@ -10,7 +10,7 @@
 
   <name>AIWAF Telemetry</name>
   <description>Opt-in, anonymous crash and coverage telemetry for AIWAF.</description>
-  <url>https://bouvane.com</url>
+  <url>https://github.com/aayushgauba/aiwaf_telemetry</url>
 
   <licenses>
     <license>
@@ -19,6 +19,27 @@
       <distribution>repo</distribution>
     </license>
   </licenses>
+
+  <developers>
+    <developer>
+      <id>bouvane</id>
+      <name>Bouvane</name>
+      <organization>Bouvane</organization>
+      <organizationUrl>https://bouvane.com</organizationUrl>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/aayushgauba/aiwaf_telemetry.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/aayushgauba/aiwaf_telemetry.git</developerConnection>
+    <url>https://github.com/aayushgauba/aiwaf_telemetry</url>
+    <tag>HEAD</tag>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/aayushgauba/aiwaf_telemetry/issues</url>
+  </issueManagement>
 
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
@@ -67,6 +88,36 @@
             <DO_NOT_TRACK></DO_NOT_TRACK>
           </environmentVariables>
         </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.4.0</version>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <source>17</source>
+          <doclint>none</doclint>
+        </configuration>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

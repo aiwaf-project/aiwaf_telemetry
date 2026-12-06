@@ -1,0 +1,96 @@
+name: Publish Java package to Maven Central
+
+on:
+  push:
+    tags:
+      - "java-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: maven-publish
+    defaults:
+      run:
+        working-directory: java
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: java/pom.xml
+
+      - name: Pin Maven to the release toolchain AIWAF uses
+        shell: bash
+        run: |
+          version=3.9.16
+          archive="apache-maven-${version}-bin.tar.gz"
+          base="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${version}"
+          curl --fail --silent --show-error --location "$base/$archive" --output "$RUNNER_TEMP/$archive"
+          curl --fail --silent --show-error --location "$base/$archive.sha512" --output "$RUNNER_TEMP/$archive.sha512"
+          printf '%s  %s\n' "$(cat "$RUNNER_TEMP/$archive.sha512")" "$RUNNER_TEMP/$archive" | sha512sum --check --status
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-$version/bin" >> "$GITHUB_PATH"
+
+      - name: Report publishing toolchain
+        run: mvn --version
+
+      - name: Check shared rules, package version and tag
+        run: |
+          python3 ../scripts/sync_shared.py --check
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("pom.xml").getroot()
+          namespace = {"m": "http://maven.apache.org/POM/4.0.0"}
+          version = root.findtext("m:version", namespaces=namespace)
+          assert version, "Java package version is missing"
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              assert os.environ["GITHUB_REF_NAME"] == f"java-v{version}", f"tag {os.environ['GITHUB_REF_NAME']} is not java-v{version}"
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"JAVA_VERSION={version}\n")
+          print(f"Publishing aiwaf-telemetry {version}")
+          PY
+          echo "OUTPUT_TS=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Test and package
+        run: |
+          mvn -B test package -Dproject.build.outputTimestamp="$OUTPUT_TS" -Dnotimestamp=true
+          sha256sum pom.xml "target/aiwaf-telemetry-${JAVA_VERSION}"*.jar > "$RUNNER_TEMP/java-artifacts.sha256"
+
+      - name: Smoke-test the jar outside the build
+        run: |
+          cd "$RUNNER_TEMP"
+          jar="$GITHUB_WORKSPACE/java/target/aiwaf-telemetry-${JAVA_VERSION}.jar"
+          unzip -l "$jar" | grep -q META-INF/LICENSE
+          unzip -l "$jar" | grep -q META-INF/NOTICE
+          export AIWAF_TELEMETRY_CONFIG="$RUNNER_TEMP/telemetry.json"
+          java -jar "$jar" status
+          java -jar "$jar" example | python3 -c "import json, sys; events = json.load(sys.stdin)['events']; assert [e['type'] for e in events] == ['crash', 'coverage', 'rule_counts']"
+
+      - name: Import GPG key
+        uses: crazy-max/ghaction-import-gpg@v6
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Build and verify Central bundle
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          python3 ../scripts/java_central_bundle.py build --pom pom.xml --target-dir target --output target/central-publishing/central-bundle.zip
+          python3 ../scripts/java_central_bundle.py verify --pom pom.xml --bundle target/central-publishing/central-bundle.zip --sha256-file "$RUNNER_TEMP/java-artifacts.sha256"
+
+      - name: Publish to Maven Central
+        env:
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        run: python3 ../scripts/java_central_bundle.py upload --pom pom.xml --bundle target/central-publishing/central-bundle.zip

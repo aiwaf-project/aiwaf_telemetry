@@ -136,6 +136,31 @@ AiwafTelemetry.reportException(error);
 
 None of these functions throws. Each one returns at once when telemetry is off.
 
+## Releasing
+
+Each registry has its own workflow, started by pushing a tag that matches the package's version:
+
+| Tag | Workflow | Publishes |
+| --- | --- | --- |
+| `python-v0.1.0` | `python-publish.yml` | PyPI, through trusted publishing (environment `pypi`) |
+| `js-v0.1.0` | `npm-publish.yml` | npm, staged for approval through trusted publishing (environment `npm-publish`) |
+| `java-v0.1.0` | `java-publish.yml` | Maven Central, signed with GPG (environment `maven-publish`) |
+
+Before publishing, each workflow checks three things: that the shared rules are in step, that the tag matches the version, and that the package passes its tests. It then smoke-tests the built package in a clean environment.
+
+One-time setup:
+
+1. **GitHub:** in the repository's settings, create the environments `pypi`, `npm-publish` and `maven-publish`.
+2. **PyPI:** add a pending trusted publisher for the project `aiwaf-telemetry`:
+   - owner `aayushgauba`;
+   - repository `aiwaf_telemetry`;
+   - workflow `python-publish.yml`;
+   - environment `pypi`.
+3. **npm:** add a trusted publisher for `aiwaf-telemetry`, with workflow `npm-publish.yml` and environment `npm-publish`. If npm only allows that once the package exists, publish 0.1.0 by hand first. After each tagged run, approve the staged version on npm.
+4. **Maven Central:** in the `maven-publish` environment, add the secrets AIWAF's Java release uses: `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD`. The group `io.github.aiwaf-project` is already verified on Central for aiwaf-java, so use a token from that account.
+
+`scripts/java_central_bundle.py` is AIWAF's own Central bundle script. It signs the pom and the three jars, adds checksums, verifies the bundle against the built files, and uploads it.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

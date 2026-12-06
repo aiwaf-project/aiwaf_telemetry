@@ -21,7 +21,15 @@
     "test": "node --test"
   },
   "license": "Apache-2.0",
-  "homepage": "https://bouvane.com",
+  "homepage": "https://github.com/aayushgauba/aiwaf_telemetry#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aayushgauba/aiwaf_telemetry.git",
+    "directory": "node"
+  },
+  "bugs": {
+    "url": "https://github.com/aayushgauba/aiwaf_telemetry/issues"
+  },
   "keywords": [
     "aiwaf",
     "telemetry"
