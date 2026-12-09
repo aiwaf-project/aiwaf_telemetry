@@ -28,8 +28,9 @@ import java.util.concurrent.TimeUnit;
 
 /** Collects events, sanitizes them and sends them in the background. Nothing here throws. */
 public final class TelemetryClient {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.1.1";
     private static final Duration SEND_TIMEOUT = Duration.ofSeconds(3);
+    private static final long INIT_RETRY_DELAY_MS = 250L;
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH':00:00Z'");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
@@ -59,6 +60,7 @@ public final class TelemetryClient {
     private final Path configPath;
     private final String installId;
     private final Transport transport;
+    private final boolean defaultTransport;
     private final PrintStream stream;
     private final Duration flushInterval;
     private final boolean background;
@@ -69,6 +71,8 @@ public final class TelemetryClient {
     private final Set<String> crashes = new HashSet<>();
     private final Object sendLock = new Object();
     private ScheduledExecutorService scheduler;
+    private String heartbeatDay;
+    private boolean heartbeatEnabled;
 
     public TelemetryClient() {
         this(new Options());
@@ -88,8 +92,10 @@ public final class TelemetryClient {
         reason = decision.reason();
         endpoint = resolved;
         String saved = Consent.installId(config);
-        installId = saved != null ? saved : UUID.randomUUID().toString();
+        String supplied = environmentInstallId(env.get("AIWAF_TELEMETRY_INSTALL_ID"));
+        installId = saved != null ? saved : supplied != null ? supplied : UUID.randomUUID().toString();
         transport = options.transport != null ? options.transport : TelemetryClient::httpSend;
+        defaultTransport = options.transport == null;
         stream = options.stream;
         flushInterval = options.flushInterval;
         background = options.background;
@@ -98,6 +104,10 @@ public final class TelemetryClient {
         runtime.put("telemetry_version", VERSION);
         runtime.put("os", osName());
         runtime.put("arch", System.getProperty("os.arch", "").toLowerCase(Locale.ROOT));
+    }
+
+    private static String environmentInstallId(String value) {
+        return Consent.validInstallId(value);
     }
 
     private static String osName() {
@@ -109,14 +119,21 @@ public final class TelemetryClient {
     }
 
     private static void httpSend(String endpoint, byte[] body) throws Exception {
-        HttpClient http = HttpClient.newBuilder().connectTimeout(SEND_TIMEOUT).build();
+        httpSend(endpoint, body, SEND_TIMEOUT);
+    }
+
+    private static void httpSend(String endpoint, byte[] body, Duration timeout) throws Exception {
+        HttpClient http = HttpClient.newBuilder().connectTimeout(timeout).build();
         HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
-            .timeout(SEND_TIMEOUT)
+            .timeout(timeout)
             .header("Content-Type", "application/json")
             .header("User-Agent", "aiwaf-telemetry/" + VERSION + " (java)")
             .POST(HttpRequest.BodyPublishers.ofByteArray(body))
             .build();
-        http.send(request, HttpResponse.BodyHandlers.discarding());
+        HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new java.io.IOException("telemetry endpoint returned " + response.statusCode());
+        }
     }
 
     public boolean enabled() {
@@ -138,9 +155,18 @@ public final class TelemetryClient {
 
     /** Sets the AIWAF version and framework reported with every event; null leaves a value as it is. */
     public synchronized void configure(String aiwafVersion, String framework, String frameworkVersion) {
+        configure(aiwafVersion, framework, frameworkVersion, null, null);
+    }
+
+    public synchronized void configure(String aiwafVersion, String framework, String frameworkVersion,
+                                       String aiwafMode, String storageBackend) {
         if (aiwafVersion != null) runtime.put("aiwaf_version", aiwafVersion);
         if (framework != null) runtime.put("framework", framework);
         if (frameworkVersion != null) runtime.put("framework_version", frameworkVersion);
+        if (aiwafMode != null) runtime.put("aiwaf_mode", aiwafMode);
+        if (storageBackend != null) runtime.put("storage_backend", storageBackend);
+        if (aiwafMode != null || storageBackend != null) heartbeatEnabled = true;
+        maybeHeartbeat();
     }
 
     /** Reports an exception's class and AIWAF's own stack frames, never its message. */
@@ -251,6 +277,7 @@ public final class TelemetryClient {
         if (!enabled()) return;
         try {
             synchronized (sendLock) {
+                maybeHeartbeat();
                 drainRuleCounts();
                 while (true) {
                     List<Map<String, Object>> batch = new ArrayList<>();
@@ -292,6 +319,13 @@ public final class TelemetryClient {
 
     private static String today() {
         return ZonedDateTime.now(ZoneOffset.UTC).format(DAY);
+    }
+
+    private synchronized void maybeHeartbeat() {
+        if (!enabled() || !heartbeatEnabled || today().equals(heartbeatDay)) return;
+        heartbeatDay = today();
+        Map<String, Object> body = Sanitizer.sanitize(Map.of("type", "heartbeat", "runtime", runtimeCopy()));
+        if (body != null) enqueue(body);
     }
 
     private void enqueue(Map<String, Object> body) {
@@ -343,12 +377,32 @@ public final class TelemetryClient {
             stream.println("aiwaf-telemetry (not sent): " + json);
             return;
         }
+        long startedNs = System.nanoTime();
         try {
             transport.send(endpoint, json.getBytes(StandardCharsets.UTF_8));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } catch (Exception ignored) {
-            // a failed send is dropped, never retried into the host app
+            List<Map<String, Object>> initEvents = batch.stream()
+                    .filter(event -> "init".equals(event.get("type"))).toList();
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs);
+            long remainingMs = SEND_TIMEOUT.toMillis() - elapsedMs - INIT_RETRY_DELAY_MS;
+            if (!initEvents.isEmpty() && remainingMs >= 500L) {
+                try {
+                    Thread.sleep(INIT_RETRY_DELAY_MS);
+                    byte[] retry = Json.write(Map.of("schema_version", Sanitizer.RULES.get("schema_version"),
+                            "events", initEvents)).getBytes(StandardCharsets.UTF_8);
+                    if (defaultTransport) {
+                        httpSend(endpoint, retry, Duration.ofMillis(remainingMs));
+                    } else {
+                        transport.send(endpoint, retry);
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception retryIgnored) {
+                    // one retry only
+                }
+            }
         }
     }
 

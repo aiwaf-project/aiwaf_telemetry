@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,28 @@ class TelemetryClientTest {
         client.countRule("sql_injection", 1, "block");
         client.flush();
         assertTrue(recorder.payloads.isEmpty());
+    }
+
+    @Test
+    void environmentInstallIdIsUsedWhenThereIsNoSavedId() {
+        String id = "11111111-1111-4111-8111-111111111111";
+        for (String bad : new String[] {
+                "11111111111141118111111111111111",
+                "{" + id + "}",
+                "00000000-0000-0000-0000-000000000000"
+        }) {
+            Recorder badRecorder = new Recorder();
+            TelemetryClient badClient = make(badRecorder, "AIWAF_TELEMETRY", "on", "AIWAF_TELEMETRY_INSTALL_ID", bad);
+            badClient.reportCoverage("native_fallback", null, 1);
+            badClient.flush();
+            assertFalse(bad.equals(badRecorder.events().get(0).get("install_id")));
+        }
+        Recorder recorder = new Recorder();
+        TelemetryClient client = make(recorder, "AIWAF_TELEMETRY", "on",
+                "AIWAF_TELEMETRY_INSTALL_ID", id.toUpperCase(Locale.ROOT));
+        client.reportCoverage("native_fallback", null, 1);
+        client.flush();
+        assertEquals(id, recorder.events().get(0).get("install_id"));
     }
 
     @Test
@@ -179,7 +202,7 @@ class TelemetryClientTest {
         client.flush();
         String text = Json.write(recorder.payloads);
         assertFalse(text.contains("bob"));
-        assertTrue(text.contains("path_probe"));
+        assertFalse(text.contains("path_probe"));
     }
 
     @Test
@@ -201,7 +224,7 @@ class TelemetryClientTest {
             client.reportCoverage("manifest_failed", "no_routes", 1);
             client.flush();
             assertEquals(1, received.size());
-            assertTrue(received.get(0).startsWith("POST application/json aiwaf-telemetry/0.1.0 (java) {"));
+            assertTrue(received.get(0).startsWith("POST application/json aiwaf-telemetry/0.1.1 (java) {"));
             assertTrue(received.get(0).contains("\"code\":\"manifest_failed\""));
         } finally {
             server.stop(0);

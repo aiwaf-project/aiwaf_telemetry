@@ -11,6 +11,7 @@ const { version } = require('../package.json');
 
 const LIMITS = RULES.limits;
 const SEND_TIMEOUT_MS = 3000;
+const INIT_RETRY_DELAY_MS = 250;
 const STACK_LINE = /^\s*at (?:(.*?) \()?(.*?):(\d+):\d+\)?$/;
 
 function osName() {
@@ -20,14 +21,15 @@ function osName() {
   return 'other';
 }
 
-async function httpTransport(endpoint, body) {
+async function httpTransport(endpoint, body, timeoutMs = SEND_TIMEOUT_MS) {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': `aiwaf-telemetry/${version} (node)` },
     body,
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   await response.body?.cancel();
+  if (!response.ok) throw new Error(`telemetry endpoint returned ${response.status}`);
 }
 
 /** The module a stack frame's file belongs to: aiwaf/<path> for AIWAF's own files, else the file. */
@@ -76,7 +78,8 @@ class TelemetryClient {
       this.reason = 'endpoint_invalid';
       stream.write('AIWAF telemetry is off: AIWAF_TELEMETRY_ENDPOINT must be https, or http to localhost\n');
     }
-    this.installId = consent.installId(config) || crypto.randomUUID();
+    const suppliedId = this.env.AIWAF_TELEMETRY_INSTALL_ID;
+    this.installId = consent.installId(config) || consent.validInstallId(suppliedId) || crypto.randomUUID();
     this.transport = transport;
     this.stream = stream;
     this.flushIntervalMs = flushIntervalMs;
@@ -95,6 +98,8 @@ class TelemetryClient {
     this.crashes = new Set();
     this.timer = null;
     this.pending = Promise.resolve();
+    this.heartbeatDay = null;
+    this.heartbeatEnabled = false;
   }
 
   get enabled() {
@@ -105,12 +110,16 @@ class TelemetryClient {
     return { mode: this.mode, reason: this.reason, endpoint: this.endpoint, configPath: this.configPath };
   }
 
-  configure({ aiwafVersion, framework, frameworkVersion, packageRoot } = {}) {
+  configure({ aiwafVersion, framework, frameworkVersion, aiwafMode, storageBackend, packageRoot } = {}) {
     try {
       if (aiwafVersion != null) this.runtime.aiwaf_version = aiwafVersion;
       if (framework != null) this.runtime.framework = framework;
       if (frameworkVersion != null) this.runtime.framework_version = frameworkVersion;
+      if (aiwafMode != null) this.runtime.aiwaf_mode = aiwafMode;
+      if (storageBackend != null) this.runtime.storage_backend = storageBackend;
       if (packageRoot != null) this.packageRoot = packageRoot;
+      if (aiwafMode != null || storageBackend != null) this.heartbeatEnabled = true;
+      this.maybeHeartbeat();
     } catch (_) { /* never throw into the host app */ }
   }
 
@@ -201,6 +210,7 @@ class TelemetryClient {
   }
 
   async sendAll() {
+    this.maybeHeartbeat();
     this.drainRuleCounts();
     while (this.queue.length) {
       const batch = this.queue.splice(0, LIMITS.batch_events);
@@ -209,9 +219,21 @@ class TelemetryClient {
         this.stream.write(`aiwaf-telemetry (not sent): ${payload}\n`);
         continue;
       }
+      const started = performance.now();
       try {
         await this.transport(this.endpoint, payload);
-      } catch (_) { /* a failed send is dropped, never retried into the host app */ }
+      } catch (_) {
+        const initEvents = batch.filter(event => event.type === 'init');
+        const remaining = SEND_TIMEOUT_MS - (performance.now() - started) - INIT_RETRY_DELAY_MS;
+        if (initEvents.length && remaining >= 500) {
+          await new Promise(resolve => setTimeout(resolve, INIT_RETRY_DELAY_MS));
+          try {
+            const retry = JSON.stringify({ schema_version: RULES.schema_version, events: initEvents });
+            if (this.transport === httpTransport) await httpTransport(this.endpoint, retry, remaining);
+            else await this.transport(this.endpoint, retry);
+          } catch (_) { /* one retry only */ }
+        }
+      }
     }
   }
 
@@ -220,6 +242,13 @@ class TelemetryClient {
     this.timer = setInterval(() => this.flush(), this.flushIntervalMs);
     this.timer.unref?.();
     process.once('beforeExit', () => this.flush());
+  }
+
+  maybeHeartbeat() {
+    if (!this.enabled || !this.heartbeatEnabled || this.heartbeatDay === today()) return;
+    this.heartbeatDay = today();
+    const body = sanitize({ type: 'heartbeat', runtime: { ...this.runtime } });
+    if (body) this.enqueue(body);
   }
 
   close() {

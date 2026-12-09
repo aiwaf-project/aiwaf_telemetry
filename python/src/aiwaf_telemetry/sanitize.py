@@ -27,6 +27,8 @@ RUNTIME_FIELDS = (
     "telemetry_version",
     "framework",
     "framework_version",
+    "aiwaf_mode",
+    "storage_backend",
     "os",
     "arch",
 )
@@ -63,6 +65,8 @@ def _runtime(value: Any) -> dict[str, Any] | None:
         "telemetry_version": value.get("telemetry_version") if _matches("version", value.get("telemetry_version")) else None,
         "framework": value.get("framework") if _matches("framework", value.get("framework")) else None,
         "framework_version": value.get("framework_version") if _matches("version", value.get("framework_version")) else None,
+        "aiwaf_mode": value.get("aiwaf_mode") if value.get("aiwaf_mode") in RULES["modes"] else None,
+        "storage_backend": value.get("storage_backend") if value.get("storage_backend") in RULES["storage_backends"] else None,
         "os": os_name,
         "arch": value.get("arch") if _matches("arch", value.get("arch")) else None,
     }
@@ -121,6 +125,8 @@ def sanitize(event: Any) -> dict[str, Any] | None:
     if runtime is None:
         return None
     kind = event.get("type")
+    if kind == "heartbeat":
+        return {"type": "heartbeat", "runtime": runtime}
     if kind == "crash":
         return {
             "type": "crash",
@@ -145,7 +151,8 @@ def sanitize(event: Any) -> dict[str, Any] | None:
         mode = event.get("mode")
         if not _matches("date", period) or mode not in RULES["modes"]:
             return None
-        counts = _counts(event.get("counts"))
+        counts = {key: value for key, value in _counts(event.get("counts")).items()
+                  if key in RULES["rule_names"]}
         exemptions = _integer(event.get("exemptions_added"), 0, _LIMITS["max_int"])
         return {
             "type": "rule_counts",

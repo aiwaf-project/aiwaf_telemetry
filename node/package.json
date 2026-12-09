@@ -1,6 +1,6 @@
 {
   "name": "aiwaf-telemetry",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Opt-in, anonymous crash and coverage telemetry for AIWAF",
   "main": "index.js",
   "bin": {

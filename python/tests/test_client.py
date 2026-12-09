@@ -1,5 +1,6 @@
 import io
 import json
+import time
 
 import pytest
 
@@ -26,6 +27,38 @@ def make(tmp_path, recorder=None, **env):
     base = {"AIWAF_TELEMETRY_CONFIG": str(tmp_path / "telemetry.json")}
     base.update(env)
     return TelemetryClient(env=base, transport=recorder or Recorder(), background=False)
+
+
+def test_environment_install_id_and_fork_reset(tmp_path):
+    install_id = "11111111-1111-4111-8111-111111111111"
+    for bad in (
+        "11111111111141118111111111111111",
+        "{11111111-1111-4111-8111-111111111111}",
+        "00000000-0000-0000-0000-000000000000",
+    ):
+        assert make(tmp_path, AIWAF_TELEMETRY="on", AIWAF_TELEMETRY_INSTALL_ID=bad).install_id != bad
+    client = make(tmp_path, AIWAF_TELEMETRY="on", AIWAF_TELEMETRY_INSTALL_ID=install_id.upper())
+    assert client.install_id == install_id
+    client.report_coverage("native_fallback")
+    client._thread = object()
+    client._after_fork()
+    assert client._thread is None and not client._queue
+
+
+def test_init_is_retried_once_with_the_same_event_id(tmp_path):
+    attempts = []
+
+    def transport(endpoint, body):
+        attempts.append((time.monotonic(), json.loads(body)))
+        if len(attempts) == 1:
+            raise OSError("network down")
+
+    client = make(tmp_path, transport, AIWAF_TELEMETRY="on")
+    client.report_init("init", "ok")
+    client.flush()
+    assert len(attempts) == 2
+    assert attempts[1][0] - attempts[0][0] >= 0.15
+    assert attempts[0][1]["events"][0]["event_id"] == attempts[1][1]["events"][0]["event_id"]
 
 
 def raise_inside_aiwaf(message):
@@ -172,7 +205,7 @@ def test_rule_counts_ignore_bad_rule_names(tmp_path, value):
     client.count_rule("path_probe")
     client.flush()
     text = json.dumps(recorder.calls) + stream.getvalue()
-    assert "bob" not in text and "path_probe" in text
+    assert "bob" not in text and "path_probe" not in text
 
 
 def test_the_real_transport_posts_json_to_a_local_endpoint(tmp_path):
@@ -207,7 +240,7 @@ def test_the_real_transport_posts_json_to_a_local_endpoint(tmp_path):
     assert len(received) == 1
     content_type, agent, payload = received[0]
     assert content_type == "application/json"
-    assert agent == "aiwaf-telemetry/0.1.0 (python)"
+    assert agent == "aiwaf-telemetry/0.1.1 (python)"
     assert payload["events"][0]["code"] == "manifest_failed"
 
 

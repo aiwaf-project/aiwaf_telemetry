@@ -10,6 +10,7 @@ import os
 import platform
 import sys
 import threading
+import time
 import traceback
 import urllib.request
 import uuid
@@ -23,6 +24,7 @@ from .sanitize import RULES, sanitize
 log = logging.getLogger("aiwaf.telemetry")
 _LIMITS = RULES["limits"]
 SEND_TIMEOUT = 3.0
+INIT_RETRY_DELAY = 0.25
 
 Transport = Callable[[str, bytes], None]
 
@@ -37,14 +39,14 @@ def _os_name() -> str:
     return "other"
 
 
-def http_transport(endpoint: str, body: bytes) -> None:
+def http_transport(endpoint: str, body: bytes, *, timeout: float = SEND_TIMEOUT) -> None:
     request = urllib.request.Request(
         endpoint,
         data=body,
         method="POST",
         headers={"Content-Type": "application/json", "User-Agent": f"aiwaf-telemetry/{__version__} (python)"},
     )
-    with urllib.request.urlopen(request, timeout=SEND_TIMEOUT) as response:  # noqa: S310 - endpoint is validated
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - endpoint is validated
         response.read(1024)
 
 
@@ -85,7 +87,7 @@ class TelemetryClient:
         if self.endpoint is None and self.mode != "off":
             self.mode, self.reason = "off", "endpoint_invalid"
             log.warning("AIWAF telemetry is off: AIWAF_TELEMETRY_ENDPOINT must be https, or http to localhost")
-        self.install_id = consent.install_id(config) or str(uuid.uuid4())
+        self.install_id = consent.install_id(config) or _environment_install_id(self._env) or str(uuid.uuid4())
         self._transport = transport or http_transport
         self._stream = stream
         self._interval = flush_interval
@@ -105,6 +107,24 @@ class TelemetryClient:
         self._crashes: set[str] = set()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
+        self._heartbeat_day: str | None = None
+        self._heartbeat_enabled = False
+        if hasattr(os, "register_at_fork"):
+            os.register_at_fork(after_in_child=self._after_fork)
+
+    def _after_fork(self) -> None:
+        """The parent's worker and locks do not survive a pre-fork server fork."""
+        self._lock = threading.Lock()
+        self._send_lock = threading.Lock()
+        self._wake = threading.Event()
+        self._thread = None
+        self._queue.clear()
+        self._rules.clear()
+        self._exemptions.clear()
+        self._crashes.clear()
+        self._heartbeat_day = None
+        if self.enabled and self._heartbeat_enabled and self._background:
+            self._start()
 
     @property
     def enabled(self) -> bool:
@@ -119,13 +139,18 @@ class TelemetryClient:
         }
 
     def configure(self, *, aiwaf_version: str | None = None, framework: str | None = None,
-                  framework_version: str | None = None) -> None:
+                  framework_version: str | None = None, aiwaf_mode: str | None = None,
+                  storage_backend: str | None = None) -> None:
         try:
             with self._lock:
                 for key, value in (("aiwaf_version", aiwaf_version), ("framework", framework),
-                                   ("framework_version", framework_version)):
+                                   ("framework_version", framework_version), ("aiwaf_mode", aiwaf_mode),
+                                   ("storage_backend", storage_backend)):
                     if value is not None:
                         self._runtime[key] = value
+                if aiwaf_mode is not None or storage_backend is not None:
+                    self._heartbeat_enabled = True
+            self._maybe_heartbeat()
         except Exception:  # pragma: no cover - never raise into the host app
             log.debug("telemetry configure failed", exc_info=True)
 
@@ -209,6 +234,7 @@ class TelemetryClient:
             return
         try:
             with self._send_lock:
+                self._maybe_heartbeat()
                 self._drain_rule_counts()
                 while True:
                     with self._lock:
@@ -228,6 +254,18 @@ class TelemetryClient:
     def _runtime_copy(self) -> dict[str, Any]:
         with self._lock:
             return dict(self._runtime)
+
+    def _maybe_heartbeat(self) -> None:
+        if not self.enabled or not self._heartbeat_enabled:
+            return
+        day = _today()
+        with self._lock:
+            if self._heartbeat_day == day:
+                return
+            self._heartbeat_day = day
+        body = sanitize({"type": "heartbeat", "runtime": self._runtime_copy()})
+        if body is not None:
+            self._enqueue(body)
 
     def _envelope(self, body: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -267,10 +305,24 @@ class TelemetryClient:
             stream.write(f"aiwaf-telemetry (not sent): {payload}\n")
             stream.flush()
             return
+        started = time.monotonic()
         try:
             self._transport(self.endpoint, payload.encode("utf-8"))
         except Exception as exc:  # a failed send is dropped, never retried into the host app
             log.debug("telemetry send failed: %s", type(exc).__name__)
+            init_events = [event for event in batch if event.get("type") == "init"]
+            remaining = SEND_TIMEOUT - (time.monotonic() - started) - INIT_RETRY_DELAY
+            if init_events and remaining >= 0.5:
+                time.sleep(INIT_RETRY_DELAY)
+                try:
+                    retry = json.dumps({"schema_version": RULES["schema_version"], "events": init_events},
+                                       separators=(",", ":")).encode("utf-8")
+                    if self._transport is http_transport:
+                        http_transport(self.endpoint, retry, timeout=remaining)
+                    else:
+                        self._transport(self.endpoint, retry)
+                except Exception:
+                    log.debug("telemetry init retry failed", exc_info=True)
 
     def _start(self) -> None:
         if not self._background or self._thread is not None:
@@ -291,3 +343,8 @@ class TelemetryClient:
 
 def _today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _environment_install_id(env: Mapping[str, str]) -> str | None:
+    """Accept only an operator supplied canonical UUID (v1-v8); ignore malformed values."""
+    return consent.valid_install_id(env.get("AIWAF_TELEMETRY_INSTALL_ID"))

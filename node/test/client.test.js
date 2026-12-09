@@ -31,6 +31,26 @@ function make(env = {}, rec = recorder(), extra = {}) {
   return { client, rec, dir };
 }
 
+test('environment install ID is stable and init is retried once', async () => {
+  const attempts = [];
+  const id = '11111111-1111-4111-8111-111111111111';
+  for (const bad of ['11111111111141118111111111111111', `{${id}}`, '00000000-0000-0000-0000-000000000000']) {
+    assert.notEqual(make({ AIWAF_TELEMETRY: 'on', AIWAF_TELEMETRY_INSTALL_ID: bad }).client.installId, bad);
+  }
+  const { client } = make({ AIWAF_TELEMETRY: 'on', AIWAF_TELEMETRY_INSTALL_ID: id.toUpperCase() }, recorder(), {
+    transport: async (_endpoint, body) => {
+      attempts.push({ at: performance.now(), payload: JSON.parse(body) });
+      if (attempts.length === 1) throw new Error('network down');
+    }
+  });
+  assert.equal(client.installId, id);
+  client.reportInit({ command: 'init', outcome: 'ok' });
+  await client.flush();
+  assert.equal(attempts.length, 2);
+  assert.ok(attempts[1].at - attempts[0].at >= 150);
+  assert.equal(attempts[0].payload.events[0].event_id, attempts[1].payload.events[0].event_id);
+});
+
 test('off by default sends nothing', async () => {
   const { client, rec } = make();
   assert.equal(client.status().mode, 'off');
@@ -146,7 +166,7 @@ test('bad rule names are dropped', async () => {
   await client.flush();
   const text = JSON.stringify(rec.calls);
   assert.ok(!text.includes('bob'));
-  assert.ok(text.includes('path_probe'));
+  assert.ok(!text.includes('path_probe'));
 });
 
 test('frames are mapped to AIWAF modules', () => {
@@ -215,7 +235,7 @@ test('the real transport posts JSON to a local endpoint', async () => {
     assert.equal(received.length, 1);
     assert.equal(received[0].method, 'POST');
     assert.equal(received[0].type, 'application/json');
-    assert.match(received[0].agent, /^aiwaf-telemetry\/0\.1\.0 \(node\)$/);
+    assert.match(received[0].agent, /^aiwaf-telemetry\/0\.1\.1 \(node\)$/);
     assert.equal(received[0].body.events[0].code, 'manifest_failed');
   } finally {
     // Node 18 otherwise waits out the 5-second keep-alive before closing.

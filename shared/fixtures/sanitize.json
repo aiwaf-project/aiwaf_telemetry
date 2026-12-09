@@ -46,7 +46,9 @@
         "framework": "django",
         "framework_version": "5.1",
         "os": "linux",
-        "arch": "x86_64"
+        "arch": "x86_64",
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "aiwaf.core.errors.ConfigError",
       "frames": [
@@ -82,7 +84,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "<external>",
       "frames": []
@@ -123,7 +127,9 @@
         "framework": "express",
         "framework_version": null,
         "os": "darwin",
-        "arch": "arm64"
+        "arch": "arm64",
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "TypeError",
       "frames": [
@@ -181,7 +187,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "ValueError",
       "frames": [
@@ -253,7 +261,9 @@
         "framework": "spring",
         "framework_version": null,
         "os": "windows",
-        "arch": "amd64"
+        "arch": "amd64",
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "java.lang.IllegalStateException",
       "frames": [
@@ -311,7 +321,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "<external>",
       "frames": [
@@ -347,7 +359,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "exception": "<external>",
       "frames": []
@@ -377,7 +391,9 @@
         "framework": "koa",
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "code": "init_no_app",
       "reason": "esm_app",
@@ -404,7 +420,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "code": "inputs_incomplete",
       "reason": null,
@@ -432,7 +450,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "code": "native_fallback",
       "reason": "wasm_missing",
@@ -459,7 +479,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "code": "native_fallback",
       "reason": null,
@@ -507,7 +529,9 @@
         "framework": "flask",
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "period_start": "2026-12-02",
       "mode": "monitor",
@@ -538,7 +562,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "period_start": "2026-12-02",
       "mode": "block",
@@ -597,7 +623,9 @@
         "framework": null,
         "framework_version": null,
         "os": "other",
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "code": "setting_unsupported",
       "reason": "aiwaf_geo_block",
@@ -657,7 +685,9 @@
         "framework": "flask",
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "command": "init",
       "outcome": "ok",
@@ -692,7 +722,9 @@
         "framework": "koa",
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "command": "manifest",
       "outcome": "failed",
@@ -723,7 +755,9 @@
         "framework": null,
         "framework_version": null,
         "os": null,
-        "arch": null
+        "arch": null,
+        "aiwaf_mode": null,
+        "storage_backend": null
       },
       "command": "init",
       "outcome": "failed",
@@ -774,5 +808,60 @@
       "crash"
     ],
     "expected": null
+  },
+  {
+    "name": "heartbeat keeps only fixed runtime fields",
+    "input": {
+      "type": "heartbeat",
+      "runtime": {
+        "language": "python",
+        "framework": "flask",
+        "aiwaf_mode": "monitor",
+        "storage_backend": "redis",
+        "request_path": "/secret"
+      },
+      "request_path": "/secret"
+    },
+    "expected": {
+      "type": "heartbeat",
+      "runtime": {
+        "language": "python",
+        "language_version": null,
+        "aiwaf_version": null,
+        "telemetry_version": null,
+        "framework": "flask",
+        "framework_version": null,
+        "aiwaf_mode": "monitor",
+        "storage_backend": "redis",
+        "os": null,
+        "arch": null
+      }
+    }
+  },
+  {
+    "name": "heartbeat drops unknown mode and storage values",
+    "input": {
+      "type": "heartbeat",
+      "runtime": {
+        "language": "java",
+        "aiwaf_mode": "secret",
+        "storage_backend": "/tmp/private"
+      }
+    },
+    "expected": {
+      "type": "heartbeat",
+      "runtime": {
+        "language": "java",
+        "language_version": null,
+        "aiwaf_version": null,
+        "telemetry_version": null,
+        "framework": null,
+        "framework_version": null,
+        "aiwaf_mode": null,
+        "storage_backend": null,
+        "os": null,
+        "arch": null
+      }
+    }
   }
 ]

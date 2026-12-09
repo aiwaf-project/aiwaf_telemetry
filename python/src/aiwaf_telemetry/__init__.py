@@ -47,9 +47,12 @@ def get_client() -> TelemetryClient:
 
 
 def configure(*, aiwaf_version: str | None = None, framework: str | None = None,
-              framework_version: str | None = None) -> None:
+              framework_version: str | None = None, aiwaf_mode: str | None = None,
+              storage_backend: str | None = None) -> None:
     """Sets the AIWAF version and framework reported with every event."""
-    get_client().configure(aiwaf_version=aiwaf_version, framework=framework, framework_version=framework_version)
+    get_client().configure(aiwaf_version=aiwaf_version, framework=framework,
+                           framework_version=framework_version, aiwaf_mode=aiwaf_mode,
+                           storage_backend=storage_backend)
 
 
 def report_exception(exc: BaseException) -> None:

@@ -28,7 +28,8 @@ public final class Consent {
     private static final Set<String> OFF = Set.of("off", "0", "false", "no");
     private static final Set<String> ON = Set.of("on", "1", "true", "yes");
     private static final Set<String> FALSY = Set.of("", "0", "false", "no", "off");
-    private static final Pattern UUID_TEXT = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    private static final Pattern UUID_TEXT = Pattern.compile(
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}");
     private static final Pattern IPV4_PART = Pattern.compile("[0-9]{1,3}");
 
     private Consent() {
@@ -103,11 +104,15 @@ public final class Consent {
         }
     }
 
+    /** Canonical lowercase RFC 4122/9562 UUID (v1-v8), or null. */
+    static String validInstallId(Object value) {
+        return value instanceof String s && UUID_TEXT.matcher(s).matches() ? s.toLowerCase(Locale.ROOT) : null;
+    }
+
     /** The install ID saved with the operator's consent, if it is a UUID. */
     public static String installId(Object config) {
         Map<String, Object> map = Sanitizer.map(config);
-        Object value = map == null ? null : map.get("install_id");
-        return value instanceof String s && UUID_TEXT.matcher(s).matches() ? s.toLowerCase(Locale.ROOT) : null;
+        return map == null ? null : validInstallId(map.get("install_id"));
     }
 
     /** Saves the choice. Enabling keeps an existing install ID or makes a random one; disabling drops it. */

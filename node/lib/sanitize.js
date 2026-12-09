@@ -32,6 +32,8 @@ function runtime(value) {
     telemetry_version: pick('telemetry_version', 'version'),
     framework: pick('framework', 'framework'),
     framework_version: pick('framework_version', 'version'),
+    aiwaf_mode: RULES.modes.includes(get(value, 'aiwaf_mode')) ? value.aiwaf_mode : null,
+    storage_backend: RULES.storage_backends.includes(get(value, 'storage_backend')) ? value.storage_backend : null,
     os: typeof os === 'string' ? (RULES.os.includes(os) ? os : 'other') : null,
     arch: pick('arch', 'arch')
   };
@@ -89,6 +91,7 @@ function sanitize(event) {
   const rt = runtime(get(event, 'runtime'));
   if (!rt) return null;
   const type = get(event, 'type');
+  if (type === 'heartbeat') return { type: 'heartbeat', runtime: rt };
   if (type === 'crash') {
     return { type: 'crash', runtime: rt, exception: exception(get(event, 'exception')), frames: frames(get(event, 'frames')) };
   }
@@ -103,7 +106,8 @@ function sanitize(event) {
     const period = get(event, 'period_start');
     const mode = get(event, 'mode');
     if (!matches('date', period) || !RULES.modes.includes(mode)) return null;
-    const counts = countMap(get(event, 'counts'));
+    const counts = Object.fromEntries(Object.entries(countMap(get(event, 'counts')))
+      .filter(([key]) => RULES.rule_names.includes(key)));
     const exemptions = integer(get(event, 'exemptions_added'), 0, LIMITS.max_int);
     return { type: 'rule_counts', runtime: rt, period_start: period, mode, counts, exemptions_added: exemptions === null ? 0 : exemptions };
   }

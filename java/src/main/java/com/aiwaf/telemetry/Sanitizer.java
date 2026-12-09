@@ -82,6 +82,8 @@ public final class Sanitizer {
         out.put("telemetry_version", matches("version", in.get("telemetry_version")) ? in.get("telemetry_version") : null);
         out.put("framework", matches("framework", in.get("framework")) ? in.get("framework") : null);
         out.put("framework_version", matches("version", in.get("framework_version")) ? in.get("framework_version") : null);
+        out.put("aiwaf_mode", strings("modes").contains(in.get("aiwaf_mode")) ? in.get("aiwaf_mode") : null);
+        out.put("storage_backend", strings("storage_backends").contains(in.get("storage_backend")) ? in.get("storage_backend") : null);
         Object os = in.get("os");
         out.put("os", os instanceof String s ? (strings("os").contains(s) ? s : "other") : null);
         out.put("arch", matches("arch", in.get("arch")) ? in.get("arch") : null);
@@ -150,6 +152,11 @@ public final class Sanitizer {
         if (runtime == null) return null;
         Object type = in.get("type");
         Map<String, Object> out = new LinkedHashMap<>();
+        if ("heartbeat".equals(type)) {
+            out.put("type", "heartbeat");
+            out.put("runtime", runtime);
+            return out;
+        }
         if ("crash".equals(type)) {
             out.put("type", "crash");
             out.put("runtime", runtime);
@@ -173,6 +180,7 @@ public final class Sanitizer {
             Object mode = in.get("mode");
             if (!matches("date", period) || !strings("modes").contains(mode)) return null;
             Map<String, Object> counts = counts(in.get("counts"));
+            counts.keySet().removeIf(key -> !strings("rule_names").contains(key));
             Long exemptions = integer(in.get("exemptions_added"), 0, limit("max_int"));
             out.put("type", "rule_counts");
             out.put("runtime", runtime);

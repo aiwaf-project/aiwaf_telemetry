@@ -13,7 +13,9 @@ const { RULES } = require('./sanitize');
 const OFF = new Set(['off', '0', 'false', 'no']);
 const ON = new Set(['on', '1', 'true', 'yes']);
 const FALSY = new Set(['', '0', 'false', 'no', 'off']);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const validInstallId = value => (typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null);
 
 const truthy = value => typeof value === 'string' && !FALSY.has(value.trim().toLowerCase());
 
@@ -70,7 +72,7 @@ function readConfig(file) {
 
 function installId(config) {
   const value = config && typeof config === 'object' ? config.install_id : undefined;
-  return typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null;
+  return validInstallId(value);
 }
 
 /** Saves the choice. Enabling keeps an existing install ID or makes a random one; disabling drops it. */
@@ -84,4 +86,4 @@ function writeConfig(file, enabled) {
   return data;
 }
 
-module.exports = { resolveMode, resolveEndpoint, configPath, readConfig, installId, writeConfig };
+module.exports = { resolveMode, resolveEndpoint, configPath, readConfig, installId, validInstallId, writeConfig };

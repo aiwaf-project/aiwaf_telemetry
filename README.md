@@ -24,6 +24,11 @@ The first of these that applies decides:
 4. The config file written by `aiwaf-telemetry enable`, with `"enabled": true`: **on**.
 5. Otherwise **off**.
 
+For a server without a terminal, set `AIWAF_TELEMETRY=on` in its deployment environment, or
+enable telemetry in the shared config file before starting workers. Set
+`AIWAF_TELEMETRY_INSTALL_ID` to one stable UUID per deployment if workers or containers do not
+share that config file. A saved config install ID takes precedence. Invalid UUIDs are ignored.
+
 `aiwaf-telemetry enable` shows exactly what is sent and asks before saving anything. Without a terminal to answer in, it refuses unless given `--yes`. One answer covers all three runtimes, because they share a config file:
 
 - `AIWAF_TELEMETRY_CONFIG`, if set;
@@ -37,7 +42,8 @@ aiwaf-telemetry disable
 aiwaf-telemetry example   # example events, exactly as they would be sent
 ```
 
-The Python CLI is also `python -m aiwaf_telemetry`, and the Java one is `java -jar aiwaf-telemetry-0.1.0.jar`.
+The Python CLI is also `python -m aiwaf_telemetry`, and the Java one is
+`java -jar aiwaf-telemetry-<version>.jar` (replace `<version>` with the jar you installed).
 
 ## What is sent
 
@@ -45,9 +51,9 @@ Each event has these fields:
 
 - `schema_version`;
 - a random `event_id`;
-- the random `install_id` saved when the operator enabled telemetry, or a new one for each process when enabled through the environment;
+- the random `install_id` saved when the operator enabled telemetry, a stable UUID supplied through `AIWAF_TELEMETRY_INSTALL_ID`, or a new one for each process;
 - a `timestamp` rounded down to the hour;
-- `runtime`: language and version, AIWAF version, telemetry version, framework and version, OS (`linux`, `darwin`, `windows` or `other`) and CPU type.
+- `runtime`: language and version, AIWAF version, telemetry version, framework and version, AIWAF mode (`block` or `monitor`), storage backend (a fixed category), OS (`linux`, `darwin`, `windows` or `other`) and CPU type.
 
 Beyond those, each event type adds its own fields:
 
@@ -57,6 +63,7 @@ Beyond those, each event type adds its own fields:
 | `coverage` | `code`, one of `init_no_app`, `init_unsupported_framework`, `init_failed`, `manifest_failed`, `inputs_incomplete`, `setting_unsupported`, `native_fallback`; `reason`, a lowercase token such as `esm_app`, or null; `count`. |
 | `init` | One `aiwaf init` or `aiwaf manifest` run: `command`, `outcome` (`ok` or `failed`), `failure` (the step: `usage`, `app_load_failed`, `no_app`, `framework_unknown`, `build_failed`, `audit_failed`, `empty_manifest`, `write_failed` or `error`), `route_count`, `incomplete_routes`, and `incomplete_reasons` from reason code to routes. |
 | `rule_counts` | Daily totals: `period_start` (a UTC date), `mode` (`block` or `monitor`), `counts` from rule name to count, and `exemptions_added`. |
+| `heartbeat` | At most once per UTC day per process, with only the `runtime` fields above. |
 
 Events are posted as `{"schema_version": 1, "events": [...]}`, at most 100 per request:
 
@@ -64,7 +71,9 @@ Events are posted as `{"schema_version": 1, "events": [...]}`, at most 100 per r
 - when 100 are waiting;
 - when the process exits.
 
-A failed send is dropped, not retried. The queue holds at most 1,000 events.
+A failed send drops count, crash, coverage and heartbeat events. A failed batch containing `init`
+gets one retry containing only its `init` events and their original event IDs. The queue holds at
+most 1,000 events.
 
 ## What is never sent
 
@@ -73,7 +82,7 @@ These are never sent:
 - requests, bodies or payloads, query strings, headers or cookies;
 - IP addresses (not even hashed), URLs or paths, hostnames;
 - exception messages, local variables or file paths outside AIWAF;
-- environment variables, or the values of settings.
+- environment variables other than an `AIWAF_TELEMETRY_INSTALL_ID` UUID you explicitly supply, or the values of settings.
 
 This holds by construction. Every event passes through an allowlist before it is queued ([`shared/rules.json`](shared/rules.json)):
 
@@ -142,9 +151,9 @@ Each registry has its own workflow, started by pushing a tag that matches the pa
 
 | Tag | Workflow | Publishes |
 | --- | --- | --- |
-| `python-v0.1.0` | `python-publish.yml` | PyPI, through trusted publishing (environment `pypi`) |
-| `js-v0.1.0` | `npm-publish.yml` | npm, staged for approval through trusted publishing (environment `npm-publish`) |
-| `java-v0.1.0` | `java-publish.yml` | Maven Central, signed with GPG (environment `maven-publish`) |
+| `python-v0.1.1` | `python-publish.yml` | PyPI, through trusted publishing (environment `pypi`) |
+| `js-v0.1.1` | `npm-publish.yml` | npm, staged for approval through trusted publishing (environment `npm-publish`) |
+| `java-v0.1.1` | `java-publish.yml` | Maven Central, signed with GPG (environment `maven-publish`) |
 
 Before publishing, each workflow checks three things: that the shared rules are in step, that the tag matches the version, and that the package passes its tests. It then smoke-tests the built package in a clean environment.
 

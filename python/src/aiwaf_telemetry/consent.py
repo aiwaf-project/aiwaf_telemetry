@@ -15,6 +15,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import sys
 import tempfile
 import uuid
@@ -27,6 +28,15 @@ from .sanitize import RULES
 _OFF = {"off", "0", "false", "no"}
 _ON = {"on", "1", "true", "yes"}
 _FALSY = {"", "0", "false", "no", "off"}
+_INSTALL_ID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
+
+def valid_install_id(value: Any) -> str | None:
+    """Canonical lowercase RFC 4122/9562 UUID (v1-v8), or None."""
+    return value.lower() if isinstance(value, str) and _INSTALL_ID_RE.match(value) else None
 
 
 def _truthy(value: str | None) -> bool:
@@ -98,11 +108,7 @@ def read_config(path: Path) -> dict[str, Any] | None:
 
 def install_id(config: Any) -> str | None:
     """The install ID saved with the operator's consent, if it is a UUID."""
-    value = config.get("install_id") if isinstance(config, dict) else None
-    try:
-        return str(uuid.UUID(value)) if isinstance(value, str) else None
-    except ValueError:
-        return None
+    return valid_install_id(config.get("install_id")) if isinstance(config, dict) else None
 
 
 def write_config(path: Path, enabled: bool) -> dict[str, Any]:

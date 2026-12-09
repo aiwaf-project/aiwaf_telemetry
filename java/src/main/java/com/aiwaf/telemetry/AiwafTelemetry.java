@@ -32,6 +32,11 @@ public final class AiwafTelemetry {
         client().configure(aiwafVersion, framework, frameworkVersion);
     }
 
+    public static void configure(String aiwafVersion, String framework, String frameworkVersion,
+                                 String aiwafMode, String storageBackend) {
+        client().configure(aiwafVersion, framework, frameworkVersion, aiwafMode, storageBackend);
+    }
+
     public static void reportException(Throwable error) {
         client().reportException(error);
     }
